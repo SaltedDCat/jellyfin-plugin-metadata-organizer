@@ -22,7 +22,7 @@ def main():
     if any(part > 65534 for part in parts):
         raise ValueError(f"Assembly version component exceeds 65534: {version}")
     version = ".".join(str(part) for part in parts)
-    meta["version"] = ".".join(str(part) for part in parts + [0] * (4 - len(parts)))
+    meta["version"] = version
 
     output = Path(os.environ["RELEASE_DIR"]).resolve()
     output.mkdir(parents=True, exist_ok=True)

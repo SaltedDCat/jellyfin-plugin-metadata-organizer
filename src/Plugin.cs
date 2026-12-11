@@ -1,6 +1,7 @@
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Model.Configuration;
 using MediaBrowser.Model.Plugins;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using HarmonyLib;
@@ -26,7 +27,15 @@ public sealed class Plugin : BasePlugin<OrganizerConfiguration>
     internal static Plugin? Instance { get; private set; }
     private readonly object _configLock = new();
 
-    public Plugin(IApplicationPaths paths, IXmlSerializer xml) : base(paths, xml) => Instance = this;
+    public Plugin(IApplicationPaths paths, IXmlSerializer xml) : base(paths, xml)
+    {
+        // The CLR stores four assembly-version components. Use the release version for
+        // Jellyfin's installed-plugin API and versioned actions, matching the manifest.
+        var release = typeof(Plugin).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (Version.TryParse(release?.Split('+')[0], out var version))
+            SetAttributes(AssemblyFilePath, DataFolderPath, version);
+        Instance = this;
+    }
 
     internal void Remember(Guid library)
     {

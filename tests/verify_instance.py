@@ -24,6 +24,11 @@ def verify():
     token = request("Users/AuthenticateByName", body=(ROOT / "test-login.json").read_bytes())["AccessToken"]
     tasks = request("ScheduledTasks", token)
     assert any(task["Key"] == "MetadataOrganizerMigrate" for task in tasks)
+    cleanup = next(task for task in tasks if task["Key"] == "MetadataOrganizerClearBackupZips")
+    assert cleanup["Triggers"] == []
+    installed = next(p for p in request("Plugins", token) if p["Name"] == "Metadata Organizer")
+    assert installed["Version"] == json.loads((ROOT.parent / "src/meta.json").read_text())["version"]
+    assert b"metadata-organizer-library.js" in request("web/index.html")
     for is_new in ("true", "false"):
         options = request(f"Libraries/AvailableOptions?libraryContentType=tvshows&isNewLibrary={is_new}", token)
         assert next(o for o in options["MetadataSavers"] if o["Name"] == OPTION)["DefaultEnabled"] is False

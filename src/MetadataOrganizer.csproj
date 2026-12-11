@@ -4,10 +4,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>Jellyfin.Plugin.MetadataOrganizer</AssemblyName>
-    <Version>0.0.1</Version>
+    <Version>0.0.2</Version>
     <PackageMetadata Condition="'$(PackageMetadata)' == ''">$(MSBuildProjectDirectory)/meta.json</PackageMetadata>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="LibraryEditor.js" LogicalName="MetadataOrganizer.LibraryEditor.js" />
     <None Update="meta.json" CopyToOutputDirectory="PreserveNewest" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Reference Include="$(JellyfinDir)/MediaBrowser*.dll;$(JellyfinDir)/Jellyfin*.dll;$(JellyfinDir)/Emby*.dll" Private="false" />
