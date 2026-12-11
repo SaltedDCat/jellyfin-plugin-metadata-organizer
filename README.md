@@ -1,0 +1,1 @@
+# jellyfin-plugin-metadata-organizer
