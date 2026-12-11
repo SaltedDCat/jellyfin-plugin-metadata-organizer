@@ -34,7 +34,8 @@ def verify():
         assert next(o for o in options["MetadataSavers"] if o["Name"] == OPTION)["DefaultEnabled"] is False
 
     enabled = {lib["Name"] for lib in request("Library/VirtualFolders", token)
-               if OPTION in (lib["LibraryOptions"]["MetadataSavers"] or [])}
+               if lib["LibraryOptions"]["SaveLocalMetadata"] and lib["LibraryOptions"]["SaveTrickplayWithMedia"]
+               and OPTION in (lib["LibraryOptions"]["MetadataSavers"] or [])}
     assert enabled == {"Shows", "Movies"}, enabled
     items = request("Items?Recursive=true&IncludeItemTypes=Episode,Movie&Fields=Path,Trickplay", token)["Items"]
     for item in items:

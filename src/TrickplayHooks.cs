@@ -16,7 +16,7 @@ internal static class TrickplayRefresh
     {
         if (!Layout.Eligible(video) || libraryOptions is null) return;
         var protectExisting = !replace && !libraryOptions.EnableTrickplayImageExtraction && Layout.CanRead(video) && Directory.Exists(Layout.Trick(video.Path));
-        if (libraryOptions.SaveTrickplayWithMedia || !(Layout.Selected(libraryOptions) || protectExisting)) return;
+        if (libraryOptions.SaveTrickplayWithMedia || !protectExisting) return;
 
         // The options object is shared with other items and the dashboard.
         libraryOptions = (LibraryOptions)Clone.Invoke(libraryOptions, null)!;

@@ -94,12 +94,23 @@ internal sealed class LibraryOptionFilter : IResultFilter
     public void OnResultExecuted(ResultExecutedContext context) { }
 }
 
-[HarmonyPatch(typeof(CollectionFolder), nameof(CollectionFolder.UpdateLibraryOptions))]
-internal static class RememberDisabledLibrary
+[HarmonyPatch(typeof(CollectionFolder), nameof(CollectionFolder.SaveLibraryOptions))]
+internal static class ValidateLibraryOptions
 {
-    static void Prefix(CollectionFolder __instance, LibraryOptions options)
+    static void Prefix(string path, LibraryOptions options)
     {
-        if (Layout.Selected(__instance.GetLibraryOptions()) && !Layout.Selected(options))
-            Plugin.Instance?.Remember(__instance.Id);
+        if (Layout.Selected(options)) return;
+
+        // Legacy libraries may have organized files even when the native flags were off.
+        // Remember them before clearing the marker so their files remain discoverable.
+        if (Layout.HasMarker(CollectionFolder.GetLibraryOptions(path)))
+        {
+            var folder = BaseItem.LibraryManager.GetUserRootFolder().Children
+                .OfType<CollectionFolder>().FirstOrDefault(folder => Layout.Paths.Equals(folder.Path, path));
+            if (folder is not null) Plugin.Instance?.Remember(folder.Id);
+        }
+
+        if (Layout.HasMarker(options))
+            options.MetadataSavers = options.MetadataSavers!.Where(name => name != Layout.Option).ToArray();
     }
 }

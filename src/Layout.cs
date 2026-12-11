@@ -9,13 +9,15 @@ internal static class Layout
 {
     public const string Option = "使用子目录存储媒体文件metadata"; // Persisted in LibraryOptions.MetadataSavers.
     public static readonly StringComparer Paths = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-    public static bool Selected(LibraryOptions? options) => options?.MetadataSavers?.Contains(Option) == true;
+    public static bool HasMarker(LibraryOptions options) => options.MetadataSavers?.Contains(Option) == true;
+    public static bool Selected(LibraryOptions? options) =>
+        options is { SaveLocalMetadata: true, SaveTrickplayWithMedia: true } && HasMarker(options);
     public static bool Eligible(BaseItem item) => item is Video && item.IsFileProtocol && !item.IsFolder && File.Exists(item.Path);
     public static bool Enabled(BaseItem item) => Eligible(item) && Selected(BaseItem.LibraryManager.GetLibraryOptions(item));
     public static bool CanRead(BaseItem item)
     {
         var folder = item as CollectionFolder ?? BaseItem.LibraryManager.GetCollectionFolders(item).OfType<CollectionFolder>().FirstOrDefault();
-        return folder is not null && (Selected(folder.GetLibraryOptions()) || Plugin.Instance?.Configuration.PreviouslyEnabled.Contains(folder.Id) == true);
+        return folder is not null && (HasMarker(folder.GetLibraryOptions()) || Plugin.Instance?.Configuration.PreviouslyEnabled.Contains(folder.Id) == true);
     }
 
     public static string Stem(string path) => Path.GetFileNameWithoutExtension(path);
