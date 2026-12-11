@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Jellyfin.Plugin.MetadataOrganizer</AssemblyName>
+    <Version>0.0.1</Version>
+    <PackageMetadata Condition="'$(PackageMetadata)' == ''">$(MSBuildProjectDirectory)/meta.json</PackageMetadata>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="meta.json" CopyToOutputDirectory="PreserveNewest" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Reference Include="$(JellyfinDir)/MediaBrowser*.dll;$(JellyfinDir)/Jellyfin*.dll;$(JellyfinDir)/Emby*.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(HarmonyDll)" Condition="'$(HarmonyDll)' != ''" Private="true" />
+    <PackageReference Include="Lib.Harmony" Version="2.4.2" GeneratePathProperty="true" Condition="'$(HarmonyDll)' == ''" />
+  </ItemGroup>
+  <Target Name="CheckJellyfin" BeforeTargets="ResolveReferences" Condition="!Exists('$(JellyfinDir)/Jellyfin.Api.dll')">
+    <Error Text="Set JellyfinDir to the Jellyfin Server 12.1 assembly directory." />
+  </Target>
+  <Target Name="PackagePlugin" DependsOnTargets="Build">
+    <PropertyGroup>
+      <PackageDir>$(IntermediateOutputPath)package/</PackageDir>
+      <PackageHarmony Condition="'$(HarmonyDll)' != ''">$(HarmonyDll)</PackageHarmony>
+      <PackageHarmony Condition="'$(HarmonyDll)' == ''">$(PkgLib_Harmony)/lib/net10.0/0Harmony.dll</PackageHarmony>
+    </PropertyGroup>
+    <MakeDir Directories="$(PackageDir)runtime" />
+    <Copy SourceFiles="$(TargetPath);$(PackageMetadata)" DestinationFolder="$(PackageDir)" />
+    <Copy SourceFiles="$(PackageHarmony);$(MSBuildProjectDirectory)/Harmony.LICENSE" DestinationFolder="$(PackageDir)runtime" />
+    <ZipDirectory SourceDirectory="$(PackageDir)" DestinationFile="$(TargetDir)MetadataOrganizer-$(Version).zip" Overwrite="true" />
+  </Target>
+</Project>

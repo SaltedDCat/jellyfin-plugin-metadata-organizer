@@ -1,0 +1,66 @@
+name: Publish Jellyfin plugin
+on:
+  push:
+    tags: ['**']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Extract Jellyfin 12.1 assemblies
+        run: |
+          mkdir -p "$RUNNER_TEMP/jellyfin"
+          docker run --rm --entrypoint sh -v "$RUNNER_TEMP/jellyfin:/refs" \
+            ghcr.io/jellyfin/jellyfin:12.1@sha256:008ec8024bdaaa6f0a3f0de468e185633eeba9d67c56936e8dbf5ef6b8d6200f \
+            -c 'cp /jellyfin/MediaBrowser*.dll /jellyfin/Jellyfin*.dll /jellyfin/Emby*.dll /refs/'
+
+      - name: Build and verify package and manifest
+        id: package
+        run: |
+          export JELLYFIN_DIR="$RUNNER_TEMP/jellyfin" RELEASE_DIR="$RUNNER_TEMP/release"
+          python3 .github/scripts/package_release.py
+
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+          PRERELEASE: ${{ steps.package.outputs.prerelease }}
+        run: |
+          cd "$RUNNER_TEMP/release"
+          repo="$GITHUB_REPOSITORY"
+          tag="$GITHUB_REF_NAME"
+          if draft=$(gh release view "$tag" -R "$repo" --json isDraft --jq .isDraft); then
+            if [[ "$draft" == false ]]; then
+              # A rerun verifies the already published assets without replacing their bytes.
+              gh release download "$tag" -R "$repo" -D published -p "$ARCHIVE" -p manifest.json
+              python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          manifest = json.loads(Path("published/manifest.json").read_text())[0]["versions"][0]
+          expected = json.loads(Path("manifest.json").read_text())[0]["versions"][0]
+          assert all(manifest[k] == expected[k] for k in ("version", "targetAbi", "sourceUrl"))
+          assert hashlib.md5(Path("published", os.environ["ARCHIVE"]).read_bytes()).hexdigest() == manifest["checksum"]
+          PY
+              exit 0
+            fi
+          else
+            gh release create "$tag" -R "$repo" --verify-tag --draft --title "$tag" --generate-notes
+          fi
+          gh release upload "$tag" -R "$repo" "$ARCHIVE" manifest.json --clobber
+          gh release edit "$tag" -R "$repo" --draft=false --prerelease="$PRERELEASE"
