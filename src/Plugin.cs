@@ -10,6 +10,7 @@ using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Plugins;
+using MediaBrowser.Controller.Trickplay;
 using MediaBrowser.Model.Serialization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -25,15 +26,17 @@ public sealed class OrganizerConfiguration : BasePluginConfiguration
 public sealed class Plugin : BasePlugin<OrganizerConfiguration>
 {
     internal static Plugin? Instance { get; private set; }
+    internal ITrickplayManager Trickplay { get; }
     private readonly object _configLock = new();
 
-    public Plugin(IApplicationPaths paths, IXmlSerializer xml) : base(paths, xml)
+    public Plugin(IApplicationPaths paths, IXmlSerializer xml, ITrickplayManager trickplay) : base(paths, xml)
     {
         // The CLR stores four assembly-version components. Use the release version for
         // Jellyfin's installed-plugin API and versioned actions, matching the manifest.
         var release = typeof(Plugin).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         if (Version.TryParse(release?.Split('+')[0], out var version))
             SetAttributes(AssemblyFilePath, DataFolderPath, version);
+        Trickplay = trickplay;
         Instance = this;
     }
 
