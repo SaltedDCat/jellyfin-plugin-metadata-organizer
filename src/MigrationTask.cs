@@ -163,7 +163,7 @@ public sealed class MigrationTask(ILibraryManager library, IProviderManager prov
             if (replacement is not null)
             {
                 MigrationFiles.CheckPath(nfo);
-                var temp = nfo + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                var temp = MigrationFiles.TemporaryPath(nfo);
                 try
                 {
                     await File.WriteAllBytesAsync(temp, replacement, token);
@@ -182,7 +182,7 @@ public sealed class MigrationTask(ILibraryManager library, IProviderManager prov
             try { await library.UpdateItemAsync(video, video.GetParent(), ItemUpdateType.None, token); }
             catch { foreach (var update in imageUpdates) update.Image.Path = update.Source; throw; }
         }
-        if (!File.Exists(nfo))
+        if (!video.ExtraType.HasValue && !File.Exists(nfo))
         {
             await providers.SaveMetadataAsync(video, ItemUpdateType.MetadataEdit, ["Nfo"]);
             if (!File.Exists(nfo)) throw new IOException($"NFO 导出失败：{nfo}");

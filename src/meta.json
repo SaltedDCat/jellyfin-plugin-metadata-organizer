@@ -3,7 +3,7 @@
   "name": "Metadata Organizer",
   "description": "按媒体库整理视频的 JPG、NFO 和 Trickplay。",
   "targetAbi": "12.1.0.0",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "status": "Active",
   "autoUpdate": false,
   "assemblies": ["Jellyfin.Plugin.MetadataOrganizer.dll"]

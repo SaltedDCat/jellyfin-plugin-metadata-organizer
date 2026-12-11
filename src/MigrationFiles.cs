@@ -22,6 +22,9 @@ internal static class MigrationFiles
         }
     }
 
+    internal static string TemporaryPath(string target) =>
+        Path.Combine(Path.GetDirectoryName(target)!, $".{Guid.NewGuid():N}.tmp");
+
     // Publish a complete file without replacing anything, including a destination created concurrently.
     internal static async Task<byte[]> Copy(string source, string target, CancellationToken token, byte[]? replacement = null)
     {
@@ -32,7 +35,7 @@ internal static class MigrationFiles
         if (!File.Exists(target))
         {
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            var temp = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            var temp = TemporaryPath(target);
             try
             {
                 if (replacement is null)
