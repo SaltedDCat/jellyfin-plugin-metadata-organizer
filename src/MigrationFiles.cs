@@ -26,33 +26,50 @@ internal static class MigrationFiles
         Path.Combine(Path.GetDirectoryName(target)!, $".{Guid.NewGuid():N}.tmp");
 
     // Publish a complete file without replacing anything, including a destination created concurrently.
-    internal static async Task<byte[]> Copy(string source, string target, CancellationToken token, byte[]? replacement = null)
+    internal static async Task<byte[]> Copy(string source, string target, CancellationToken token)
     {
         CheckPath(source);
         CheckPath(target);
         var sourceHash = await Hash(source, token);
-        var wanted = replacement is null ? sourceHash : SHA256.HashData(replacement);
         if (!File.Exists(target))
         {
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             var temp = TemporaryPath(target);
             try
             {
-                if (replacement is null)
                 {
                     await using var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                     using var input = File.OpenRead(source);
                     await input.CopyToAsync(output, token);
                 }
-                else await File.WriteAllBytesAsync(temp, replacement, token);
-                if (!Enumerable.SequenceEqual(wanted, await Hash(temp, token))) throw new IOException($"复制校验失败：{source}");
+                if (!Enumerable.SequenceEqual(sourceHash, await Hash(temp, token))) throw new IOException($"复制校验失败：{source}");
                 try { File.Move(temp, target); }
                 catch (IOException) when (File.Exists(target)) { }
             }
             finally { File.Delete(temp); }
         }
-        if (!Enumerable.SequenceEqual(wanted, await Hash(target, token))) throw new DestinationConflict(target);
+        if (!Enumerable.SequenceEqual(sourceHash, await Hash(target, token))) throw new DestinationConflict(target);
         return sourceHash;
+    }
+
+    internal static async Task<bool> PublishNfo(string source, byte[] original, string target, byte[] contents, CancellationToken token)
+    {
+        CheckPath(source);
+        CheckPath(target);
+        var wanted = SHA256.HashData(contents);
+        if (File.Exists(target) && Enumerable.SequenceEqual(wanted, await Hash(target, token))) return false;
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        var temp = TemporaryPath(target);
+        try
+        {
+            await File.WriteAllBytesAsync(temp, contents, token);
+            if (!Enumerable.SequenceEqual(wanted, await Hash(temp, token))) throw new IOException($"复制校验失败：{source}");
+            if (!Enumerable.SequenceEqual(SHA256.HashData(original), await Hash(source, token))) throw new DestinationConflict(source);
+            token.ThrowIfCancellationRequested();
+            File.Move(temp, target, overwrite: true);
+            return true;
+        }
+        finally { File.Delete(temp); }
     }
 
     internal static async Task RemoveVerified(string path, byte[] expected, CancellationToken token)

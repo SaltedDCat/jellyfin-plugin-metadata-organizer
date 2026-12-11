@@ -6,7 +6,7 @@
 
 在 **控制台 → 插件 → 存储库** 添加 [Metadata Organizer 的 manifest 订阅地址](https://github.com/SaltedDCat/jellyfin-plugin-metadata-organizer/releases/latest/download/manifest.json)。然后在插件目录安装 **Metadata Organizer** 并重启，也可以按下面步骤手动安装。
 
-1. 将安装包里的 `meta.json`、`Jellyfin.Plugin.MetadataOrganizer.dll` 和 `runtime/` 一起解压到 Jellyfin 数据目录下的 `plugins/Metadata Organizer_0.0.6/`，重启服务。
+1. 将安装包里的 `meta.json`、`Jellyfin.Plugin.MetadataOrganizer.dll` 和 `runtime/` 一起解压到 Jellyfin 数据目录下的 `plugins/Metadata Organizer_0.0.7/`，重启服务。
 2. 在 **控制台 → 媒体库 → 管理媒体库** 先勾选 **将媒体图像保存到媒体所在文件夹** 和 **将进度条预览图保存在媒体旁边**，再勾选 **将视频元数据保存到子目录**。取消任一前提会同时取消子目录开关，保存后生效。升级时，缺少前提的旧配置停止向子目录写入和迁移，已整理的文件继续可读。勾选后，视频的 NFO、JPEG 图片和已启用生成的 Trickplay 随媒体保存。是否提取 Trickplay 仍由该库的提取选项控制。
 3. 在 **控制台 → 计划任务 → Metadata Organizer** 运行 **迁移媒体文件元数据到子目录**。可手动运行或自行设置触发器。日志按视频统计已迁移、跳过、冲突和失败。
 
@@ -27,7 +27,7 @@
                 └── 0.jpg
 ```
 
-迁移任务处理视频旁的元数据和服务器内部登记到视频的 JPEG 原图、Trickplay。缺少本地 NFO 时，普通视频从当前条目导出 NFO，附加视频跳过导出并继续迁移图片和 Trickplay。附加视频已有的 NFO 照常迁移。冲突文件保留两份，具体路径写入日志；处理冲突后可再次运行。若原图仍有其他条目引用，任务会保留来源。节目、季和合集继续沿用 Jellyfin 原有布局。
+迁移任务处理视频旁的元数据和服务器内部登记到视频的 JPEG 原图、Trickplay。缺少本地 NFO 时，普通视频从当前条目导出 NFO，附加视频跳过导出并继续迁移图片和 Trickplay。附加视频已有的 NFO 照常迁移。迁移会独立处理剧集的每个文件版本，包括在常规列表中整组隐藏的剧集。媒体旁的 NFO 优先，校验后覆盖子目录中的目标并继续迁移 Trickplay。独立电影同时有同名 NFO 和 `movie.nfo` 且两者内容不同时，使用同名 NFO 并保留两个来源。JPEG 和 Trickplay 内容冲突时保留两份，具体路径写入日志。若原图仍有其他条目引用，任务会保留来源。节目、季和合集继续沿用 Jellyfin 原有布局。
 
 关闭某个库的开关后，新写入恢复该库原有的保存设置。在插件已安装的情况下，已经整理的文件继续可读。服务进程需要对参与迁移的目录有读写权限。
 
@@ -40,11 +40,11 @@ dotnet restore src/MetadataOrganizer.csproj
 dotnet msbuild src/MetadataOrganizer.csproj -t:PackagePlugin -p:Configuration=Release -p:JellyfinDir=/path/to/jellyfin
 ```
 
-安装包为 `src/bin/Release/net10.0/MetadataOrganizer-0.0.6.zip`。离线构建可在还原和构建时传入 `-p:HarmonyDll=/path/to/net10.0/0Harmony.dll`。升级 Jellyfin 时须重新核对服务端接口，当前插件校验的版本为 12.1。
+安装包为 `src/bin/Release/net10.0/MetadataOrganizer-0.0.7.zip`。离线构建可在还原和构建时传入 `-p:HarmonyDll=/path/to/net10.0/0Harmony.dll`。升级 Jellyfin 时须重新核对服务端接口，当前插件校验的版本为 12.1。
 
 ## 发布
 
-推送版本标签（例如 `v0.0.6`）后，GitHub Actions 使用官方 Jellyfin 12.1 程序集构建，向对应的 GitHub Release 发布 ZIP 和 `manifest.json`。数字版本标签自动决定 DLL 和插件清单版本，订阅地址始终指向最新正式 Release。其他标签按源码声明的版本打包为预发布，可使用该 Release 单独提供的 manifest。
+推送版本标签（例如 `v0.0.7`）后，GitHub Actions 使用官方 Jellyfin 12.1 程序集构建，向对应的 GitHub Release 发布 ZIP 和 `manifest.json`。数字版本标签自动决定 DLL 和插件清单版本，订阅地址始终指向最新正式 Release。其他标签按源码声明的版本打包为预发布，可使用该 Release 单独提供的 manifest。
 
 ## 本地测试实例
 

@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Jellyfin.Data.Enums;
 using Jellyfin.Server.Implementations.Trickplay;
 using MediaBrowser.Controller.Trickplay;
 using MediaBrowser.Controller.Entities;
@@ -16,7 +17,7 @@ public sealed class MigrationTask(ILibraryManager library, IProviderManager prov
 {
     public string Name => "迁移媒体文件元数据到子目录";
     public string Key => "MetadataOrganizerMigrate";
-    public string Description => "整理已启用媒体库中的视频 JPG、NFO 和 Trickplay。冲突保留两份并记录路径。";
+    public string Description => "整理已启用媒体库中的视频 JPG、NFO 和 Trickplay。NFO 以来源覆盖目标；图片和 Trickplay 冲突保留两份。";
     public string Category => "Metadata Organizer";
     public IEnumerable<TaskTriggerInfo> GetDefaultTriggers() => [];
 
@@ -31,20 +32,24 @@ public sealed class MigrationTask(ILibraryManager library, IProviderManager prov
         // Build an ownership index across libraries: a season or a disabled library can reference the same JPG.
         var references = new Dictionary<string, HashSet<Guid>>(Layout.Paths);
         var videos = new List<Video>();
-        var total = library.GetCount(new InternalItemsQuery { Recursive = true });
-        for (int offset = 0; offset < total; offset += 256)
+        // Read episode rows directly: a merge can hide every member of a group.
+        var episodes = new InternalItemsQuery
         {
-            token.ThrowIfCancellationRequested();
-            var page = library.GetItemList(new InternalItemsQuery { Recursive = true, StartIndex = offset, Limit = 256 });
-            foreach (var item in page)
+            Recursive = true,
+            IncludeItemTypes = [BaseItemKind.Episode],
+            IncludeAlternateVersions = true,
+            IncludeOwnedItems = true,
+            GroupByPresentationUniqueKey = false
+        };
+        var others = new InternalItemsQuery { Recursive = true, ExcludeItemTypes = [BaseItemKind.Episode] };
+        foreach (var item in EnumerateItems(others, token).Concat(EnumerateItems(episodes, token)))
+        {
+            foreach (var image in item.ImageInfos.Where(i => i.IsLocalFile && Layout.Jpeg(i.Path)))
             {
-                foreach (var image in item.ImageInfos.Where(i => i.IsLocalFile && Layout.Jpeg(i.Path)))
-                {
-                    if (!references.TryGetValue(image.Path, out var owners)) references[image.Path] = owners = [];
-                    owners.Add(item.Id);
-                }
-                if (item is Video video && Layout.Enabled(video)) videos.Add(video);
+                if (!references.TryGetValue(image.Path, out var owners)) references[image.Path] = owners = [];
+                owners.Add(item.Id);
             }
+            if (item is Video video && Layout.Enabled(video)) videos.Add(video);
         }
 
         var changed = 0;
@@ -70,6 +75,20 @@ public sealed class MigrationTask(ILibraryManager library, IProviderManager prov
         progress.Report(100);
         log.LogInformation("媒体元数据迁移完成：已迁移 {Changed}，跳过 {Skipped}，冲突 {Conflicts}，失败 {Failed}", changed, skipped, conflicts, failed);
         if (failed > 0) throw new IOException($"{failed} 个视频迁移失败，详情见 Jellyfin 日志。");
+    }
+
+    private IEnumerable<BaseItem> EnumerateItems(InternalItemsQuery query, CancellationToken token)
+    {
+        const int pageSize = 256;
+        query.Limit = pageSize;
+        for (var offset = 0; ; offset += pageSize)
+        {
+            token.ThrowIfCancellationRequested();
+            query.StartIndex = offset;
+            var page = library.GetItemList(query);
+            foreach (var item in page) yield return item;
+            if (page.Count < pageSize) yield break;
+        }
     }
 
     private async Task<bool> Migrate(Video video, Dictionary<string, HashSet<Guid>> references, CancellationToken token)
@@ -144,34 +163,42 @@ public sealed class MigrationTask(ILibraryManager library, IProviderManager prov
             candidates.Add(sameName);
         if (video is Movie && !video.IsInMixedFolder) candidates.Add(Path.Combine(folder, "movie.nfo"));
         var sources = candidates.Distinct(Layout.Paths).Where(File.Exists).ToArray();
-        foreach (var source in sources)
+        if (sources.Length > 0)
         {
+            var source = sources[0];
             var original = await File.ReadAllBytesAsync(source, token);
-            var replacement = MigrationFiles.RebaseNfo(original, source, nfo, moves);
-            var originalHash = SHA256.HashData(original);
-            var sourceHash = await MigrationFiles.Copy(source, nfo, token, replacement);
-            if (!originalHash.SequenceEqual(sourceHash)) throw new DestinationConflict(source);
-            removable[source] = originalHash;
-            published[source] = (nfo, SHA256.HashData(replacement ?? original));
-            changed = true;
+            var contents = MigrationFiles.RebaseNfo(original, source, nfo, moves) ?? original;
+            var targetHash = SHA256.HashData(contents);
+            changed |= await MigrationFiles.PublishNfo(source, original, nfo, contents, token);
+            var cleanup = true;
+            if (sources.Length == 2)
+            {
+                // A movie can have two legacy NFOs. Keep both if they disagree so a retry
+                // cannot promote the lower-priority movie.nfo after removing the preferred one.
+                var other = sources[1];
+                var otherOriginal = await File.ReadAllBytesAsync(other, token);
+                var otherContents = MigrationFiles.RebaseNfo(otherOriginal, other, nfo, moves) ?? otherOriginal;
+                cleanup = contents.AsSpan().SequenceEqual(otherContents);
+                if (cleanup)
+                {
+                    removable[other] = SHA256.HashData(otherOriginal);
+                    published[other] = (nfo, targetHash);
+                }
+                else log.LogWarning("两个来源 NFO 内容不同，使用 {Source}，保留 {Other} 及所选来源", source, other);
+            }
+            if (cleanup)
+            {
+                removable[source] = SHA256.HashData(original);
+                published[source] = (nfo, targetHash);
+                changed = true;
+            }
         }
-
-        if (sources.Length == 0 && File.Exists(nfo) && moves.Count > 0)
+        else if (File.Exists(nfo) && moves.Count > 0)
         {
             var original = await File.ReadAllBytesAsync(nfo, token);
             var replacement = MigrationFiles.RebaseNfo(original, nfo, nfo, moves);
             if (replacement is not null)
-            {
-                MigrationFiles.CheckPath(nfo);
-                var temp = MigrationFiles.TemporaryPath(nfo);
-                try
-                {
-                    await File.WriteAllBytesAsync(temp, replacement, token);
-                    if (!Enumerable.SequenceEqual(original, await File.ReadAllBytesAsync(nfo, token))) throw new DestinationConflict(nfo);
-                    File.Move(temp, nfo, true);
-                }
-                finally { File.Delete(temp); }
-            }
+                changed |= await MigrationFiles.PublishNfo(nfo, original, nfo, replacement, token);
         }
         if (imageUpdates.Count > 0)
         {

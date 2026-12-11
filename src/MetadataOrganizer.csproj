@@ -4,7 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>Jellyfin.Plugin.MetadataOrganizer</AssemblyName>
-    <Version>0.0.6</Version>
+    <Version>0.0.7</Version>
     <PackageMetadata Condition="'$(PackageMetadata)' == ''">$(MSBuildProjectDirectory)/meta.json</PackageMetadata>
   </PropertyGroup>
   <ItemGroup>
