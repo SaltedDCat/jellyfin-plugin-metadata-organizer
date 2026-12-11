@@ -6,7 +6,7 @@
 
 在 **控制台 → 插件 → 存储库** 添加 [Metadata Organizer 的 manifest 订阅地址](https://github.com/SaltedDCat/jellyfin-plugin-metadata-organizer/releases/latest/download/manifest.json)。然后在插件目录安装 **Metadata Organizer** 并重启，也可以按下面步骤手动安装。
 
-1. 将安装包里的 `meta.json`、`Jellyfin.Plugin.MetadataOrganizer.dll` 和 `runtime/` 一起解压到 Jellyfin 数据目录下的 `plugins/Metadata Organizer_0.0.3/`，重启服务。
+1. 将安装包里的 `meta.json`、`Jellyfin.Plugin.MetadataOrganizer.dll` 和 `runtime/` 一起解压到 Jellyfin 数据目录下的 `plugins/Metadata Organizer_0.0.5/`，重启服务。
 2. 在 **控制台 → 媒体库 → 管理媒体库** 先勾选 **将媒体图像保存到媒体所在文件夹** 和 **将进度条预览图保存在媒体旁边**，再勾选 **将视频元数据保存到子目录**。取消任一前提会同时取消子目录开关，保存后生效。升级时，缺少前提的旧配置停止向子目录写入和迁移，已整理的文件继续可读。勾选后，视频的 NFO、JPEG 图片和已启用生成的 Trickplay 随媒体保存。是否提取 Trickplay 仍由该库的提取选项控制。
 3. 在 **控制台 → 计划任务 → Metadata Organizer** 运行 **迁移媒体文件元数据到子目录**。可手动运行或自行设置触发器。日志按视频统计已迁移、跳过、冲突和失败。
 
@@ -31,10 +31,6 @@
 
 关闭某个库的开关后，新写入恢复该库原有的保存设置。在插件已安装的情况下，已经整理的文件继续可读。服务进程需要对参与迁移的目录有读写权限。
 
-## 临时备份清理任务
-
-在 **控制台 → 计划任务 → Metadata Organizer → 清理 Jellyfin 备份 ZIP（临时）** 手动运行。任务默认无触发器，会永久删除 Jellyfin 备份目录（容器中为 `/config/data/backups/`）直属的 `jellyfin-backup-YYYYMMDDhhmmss.zip`，例如 `jellyfin-backup-20261015151144.zip`。其他文件、符号链接及子目录会保留。
-
 ## 构建安装包
 
 使用 .NET 10 SDK，将 `JellyfinDir` 指向 **12.1 服务端的程序集目录**（官方镜像中为 `/jellyfin`）。项目直接引用该版本的服务端实现，并使用 Lib.Harmony 2.4.2 适配路径方法。
@@ -44,11 +40,11 @@ dotnet restore src/MetadataOrganizer.csproj
 dotnet msbuild src/MetadataOrganizer.csproj -t:PackagePlugin -p:Configuration=Release -p:JellyfinDir=/path/to/jellyfin
 ```
 
-安装包为 `src/bin/Release/net10.0/MetadataOrganizer-0.0.3.zip`。离线构建可在还原和构建时传入 `-p:HarmonyDll=/path/to/net10.0/0Harmony.dll`。升级 Jellyfin 时须重新核对服务端接口，当前插件校验的版本为 12.1。
+安装包为 `src/bin/Release/net10.0/MetadataOrganizer-0.0.5.zip`。离线构建可在还原和构建时传入 `-p:HarmonyDll=/path/to/net10.0/0Harmony.dll`。升级 Jellyfin 时须重新核对服务端接口，当前插件校验的版本为 12.1。
 
 ## 发布
 
-推送版本标签（例如 `v0.0.3`）后，GitHub Actions 使用官方 Jellyfin 12.1 程序集构建，向对应的 GitHub Release 发布 ZIP 和 `manifest.json`。数字版本标签自动决定 DLL 和插件清单版本，订阅地址始终指向最新正式 Release。其他标签按源码声明的版本打包为预发布，可使用该 Release 单独提供的 manifest。
+推送版本标签（例如 `v0.0.5`）后，GitHub Actions 使用官方 Jellyfin 12.1 程序集构建，向对应的 GitHub Release 发布 ZIP 和 `manifest.json`。数字版本标签自动决定 DLL 和插件清单版本，订阅地址始终指向最新正式 Release。其他标签按源码声明的版本打包为预发布，可使用该 Release 单独提供的 manifest。
 
 ## 本地测试实例
 
