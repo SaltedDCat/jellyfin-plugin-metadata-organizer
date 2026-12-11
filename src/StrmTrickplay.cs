@@ -4,7 +4,6 @@ using Jellyfin.Server.Implementations.Trickplay;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Providers;
-using MediaBrowser.Controller.Trickplay;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Tasks;
 using Microsoft.Extensions.Logging;
@@ -17,7 +16,7 @@ internal static class StrmTrickplayImport
 {
     static void Postfix(BaseItem __instance, CancellationToken cancellationToken, ref Task<ItemUpdateType> __result)
     {
-        if (__instance is Video video && TrickplayDiscovery.IsStrm(video) && Plugin.Instance?.Trickplay is TrickplayManager manager)
+        if (__instance is Video video && TrickplayDiscovery.IsStrm(video) && Plugin.Instance?.Trickplay is { } manager)
             __result = RegisterAfterRefresh(__result, manager, video, cancellationToken);
     }
 
@@ -36,7 +35,7 @@ internal static class StrmTrickplayImport
     }
 }
 
-public sealed class StrmTrickplayTask(ILibraryManager library, ITrickplayManager trickplay, ILogger<StrmTrickplayTask> log) : IScheduledTask
+public sealed class StrmTrickplayTask(ILibraryManager library, TrickplayManager manager, ILogger<StrmTrickplayTask> log) : IScheduledTask
 {
     public string Name => "补登记 STRM 进度条预览图";
     public string Key => "MetadataOrganizerRepairStrmTrickplay";
@@ -47,7 +46,6 @@ public sealed class StrmTrickplayTask(ILibraryManager library, ITrickplayManager
 
     public async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
     {
-        var manager = (TrickplayManager)trickplay;
         var query = new InternalItemsQuery
         {
             Recursive = true,

@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using Jellyfin.Data.Enums;
 using Jellyfin.Server.Implementations.Trickplay;
-using MediaBrowser.Controller.Trickplay;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
@@ -13,7 +12,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.MetadataOrganizer;
 
-public sealed class MigrationTask(ILibraryManager library, IProviderManager providers, ITrickplayManager trickplay, ILogger<MigrationTask> log) : IScheduledTask
+public sealed class MigrationTask(ILibraryManager library, IProviderManager providers, TrickplayManager trickplay, ILogger<MigrationTask> log) : IScheduledTask
 {
     public string Name => "迁移媒体文件元数据到子目录";
     public string Key => "MetadataOrganizerMigrate";
@@ -225,8 +224,8 @@ public sealed class MigrationTask(ILibraryManager library, IProviderManager prov
 
         foreach (var root in new[] { Layout.OldTrick(video.Path), InternalTrick(video) })
             changed |= await MoveTrickplay(root, Layout.Trick(video.Path), token);
-        if (trickplay is TrickplayManager manager && Directory.Exists(Layout.Trick(video.Path)))
-            await TrickplayDiscovery.ReadRoots(manager, video, token);
+        if (Directory.Exists(Layout.Trick(video.Path)))
+            await TrickplayDiscovery.ReadRoots(trickplay, video, token);
         return changed;
     }
 

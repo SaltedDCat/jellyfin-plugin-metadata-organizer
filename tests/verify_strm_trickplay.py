@@ -14,7 +14,7 @@ SHOW = Path("media/Shows/Organizer Show/Season 01")
 CONTROL = Path("media/Control/Control Show/Season 01")
 
 
-def verify(root, base):
+def verify(root, base, with_sidecar):
     assert root.resolve() != SEED.resolve()
     client = build_opener(ProxyHandler({}))
     headers = {"Authorization": 'MediaBrowser Client="STRM test", Device="Verifier", DeviceId="strm-test", Version="1"',
@@ -27,6 +27,8 @@ def verify(root, base):
 
     token = api("Users/AuthenticateByName", (SEED / "test-login.json").read_bytes())["AccessToken"]
     headers["Authorization"] += f', Token="{token}"'
+    if with_sidecar:
+        assert any(p["Name"] == "STRM Trickplay" and p["Status"] == "Active" for p in api("Plugins"))
     tasks = {task["Key"]: task for task in api("ScheduledTasks")}
     repair = tasks["MetadataOrganizerRepairStrmTrickplay"]
     assert any(t["Type"] == "DailyTrigger" and t["TimeOfDayTicks"] == 4 * 3600 * 10_000_000
@@ -99,6 +101,13 @@ def verify(root, base):
         assert final[media]["Trickplay"] == updated[media]["Trickplay"]
     for media in (empty, control):
         assert not final[media].get("Trickplay"), media
+    if with_sidecar:
+        # The decorator can serve legacy tiles without a database row. Verify native
+        # discovery actually saved each width, including the one added after import.
+        name = next(f["Name"] for f in api("System/Logs") if f["Name"].startswith("log_"))
+        log = api("System/Logs/Log?name=" + name).decode()
+        for media in (auto, late):
+            assert any("Discovered existing trickplay 320" in line and media.name in line for line in log.splitlines())
     print("Verified STRM discovery on import, late legacy tiles, daily trigger, repeat repair, empty and disabled controls.")
 
 
@@ -106,5 +115,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("private_fixture", type=Path)
     parser.add_argument("test_url")
+    parser.add_argument("--with-sidecar", action="store_true")
     args = parser.parse_args()
-    verify(args.private_fixture, args.test_url)
+    verify(args.private_fixture, args.test_url, args.with_sidecar)

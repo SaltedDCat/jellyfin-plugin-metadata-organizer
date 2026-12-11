@@ -10,11 +10,12 @@ using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Plugins;
-using MediaBrowser.Controller.Trickplay;
+using Jellyfin.Server.Implementations.Trickplay;
 using MediaBrowser.Model.Serialization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Jellyfin.Plugin.MetadataOrganizer;
 
@@ -26,10 +27,10 @@ public sealed class OrganizerConfiguration : BasePluginConfiguration
 public sealed class Plugin : BasePlugin<OrganizerConfiguration>
 {
     internal static Plugin? Instance { get; private set; }
-    internal ITrickplayManager Trickplay { get; }
+    internal TrickplayManager Trickplay { get; }
     private readonly object _configLock = new();
 
-    public Plugin(IApplicationPaths paths, IXmlSerializer xml, ITrickplayManager trickplay) : base(paths, xml)
+    public Plugin(IApplicationPaths paths, IXmlSerializer xml, TrickplayManager trickplay) : base(paths, xml)
     {
         // The CLR stores four assembly-version components. Use the release version for
         // Jellyfin's installed-plugin API and versioned actions, matching the manifest.
@@ -66,6 +67,9 @@ public sealed class Registration : IPluginServiceRegistrator
         // Harmony emits process-lifetime IL helpers. The server loads ordinary plugins in a collectible context.
         var dependency = Path.Combine(Path.GetDirectoryName(typeof(Plugin).Assembly.Location)!, "runtime", "0Harmony.dll");
         AssemblyLoadContext.Default.LoadFromAssemblyPath(dependency);
+        // Discovery needs the native database-backed manager even when a playback plugin
+        // decorates ITrickplayManager and synthesizes resolutions from sidecars.
+        services.TryAddSingleton<TrickplayManager>();
         InstallHooks();
         services.Configure<MvcOptions>(options => options.Filters.Add(new LibraryOptionFilter()));
     }
